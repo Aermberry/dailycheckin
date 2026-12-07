@@ -1,0 +1,13 @@
+diff --git a/dailycheckin/baiduwp/main.py b/dailycheckin/baiduwp/main.py
+index 09053cd..78dd453 100644
+--- a/dailycheckin/baiduwp/main.py
++++ b/dailycheckin/baiduwp/main.py
+@@ -42,7 +42,7 @@ class BaiduWP(CheckIn):
+             if m2:
+                 signin_error_msg = m2.group(1)
+         else:
+-            signin_error_msg = f"签到请求失败: {resp.status_code} {self.cookie}"
++            signin_error_msg = f"签到请求失败: HTTP {resp.status_code}"
+         return sign_point, signin_error_msg
+ 
+     def get_question(self):

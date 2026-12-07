@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Sanitized excerpt of the Qinglong container's /ql/data/config/extra.sh
+# (captured 2026-12-08). Only the dailycheckin-related install and the
+# Cookie-leak persistence patch are included here.
+#
+# This file documents the customization currently running in Qinglong; it is
+# NOT meant to be executed as-is during a normal upgrade. No real Cookie,
+# token, chat id, or other credential is stored in this repository — account
+# credentials remain in Qinglong's own environment/config and are never
+# committed.
+
+# --- dailycheckin installation into the persistent path -------------------
+# The Qinglong 2.24.0 upgrade wipes non-persistent site-packages, so the CLI
+# and its Python dependencies are re-installed into /ql/data on every restart.
+# pip3 install --no-cache-dir --target /ql/data/dep_cache/python3/lib/python3.11/site-packages \
+#     "httpx>=0.26.0" "crontab~=1.0.1" "PyYAML~=6.0" "pytz~=2024.1" "requests>=2.31"
+
+pip3 install --no-cache-dir --target /ql/data/dep_cache/python3/lib/python3.11/site-packages \
+    "dailycheckin==25.12.9" "pycryptodome==3.17" "rsa~=4.0"
+mkdir -p /ql/data/dep_cache/python3/bin
+cat > /ql/data/dep_cache/python3/bin/dailycheckin <<"EOS"
+#!/usr/bin/env python3
+import sys
+sys.path.insert(0, "/ql/data/dep_cache/python3/lib/python3.11/site-packages")
+from dailycheckin.main import checkin
+checkin()
+EOS
+chmod +x /ql/data/dep_cache/python3/bin/dailycheckin
+
+# --- persistent Cookie-leak patch -----------------------------------------
+# Upstream BAIDUWP.signin() puts the raw Cookie into the error message when a
+# sign-in request fails. This idempotent patch rewrites the installed copy on
+# each container restart so a failed run cannot leak the Cookie into logs or
+# notifications. Equivalent source fix: see
+# patches/qinglong-baiduwp-cookie-leak.patch (upstream PR #595).
+python3 - <<'PYEOF'
+from pathlib import Path
+p = Path('/ql/data/dep_cache/python3/lib/python3.11/site-packages/dailycheckin/baiduwp/main.py')
+if p.is_file():
+    s = p.read_text(encoding='utf-8')
+    s = s.replace('f"签到请求失败: {resp.status_code} {self.cookie}"', 'f"签到请求失败: HTTP {resp.status_code}"')
+    p.write_text(s, encoding='utf-8')
+PYEOF
